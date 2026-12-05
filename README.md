@@ -210,9 +210,10 @@ Chrome, TallyPrime). No graphics card is needed: on PCs and virtual machines wit
 Studio draws with Windows' built-in software renderer.
 
 If Studio doesn't open, it shows the reason in a message box and saves it to
-`%APPDATA%\AutoFlowMate\studio-error.log`. If the graphics driver is faulty, you can make Studio use
-the software renderer from the start by setting the environment variable
-`AUTOFLOW_STUDIO_RENDERER=software`.
+`%APPDATA%\AutoFlowMate\studio-error.log`. If a faulty graphics driver crashes Studio as it starts,
+the next start switches to the software renderer by itself; delete
+`%APPDATA%\AutoFlowMate\studio-software-renderer` to try the graphics card again. You can also set
+the environment variable `AUTOFLOW_STUDIO_RENDERER=software`.
 
 The [full guide](docs/GUIDE.md) explains every feature in detail, and the
 [action reference](skills/autoflowmate/references/actions.md) lists every action and its fields.

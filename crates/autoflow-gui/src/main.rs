@@ -52,11 +52,11 @@ fn main() -> eframe::Result {
     }
     let path = args.get(1).map(PathBuf::from);
     startup::install_panic_report();
-    // AUTOFLOW_STUDIO_RENDERER=software starts straight with Windows' software renderer.
-    let software_first = std::env::var("AUTOFLOW_STUDIO_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("software"));
+    let software_first = startup::software_first();
     let attempts: &[bool] = if software_first { &[true] } else { &[false, true] };
     let mut errors = vec![];
     for &software in attempts {
+        startup::mark_starting();
         match eframe::run_native("AutoFlowMate Studio", native_options(software), make_app(path.clone())) {
             Ok(()) => return Ok(()),
             Err(e) => errors.push(format!("{}: {e}", if software { "Software renderer" } else { "Graphics card" })),
@@ -66,19 +66,22 @@ fn main() -> eframe::Result {
     Ok(())
 }
 
-/// Window and renderer settings. `software` draws with WARP, the DirectX 12 software renderer
-/// built into Windows 10 and 11, for PCs without a usable graphics card or driver.
+/// Window and renderer settings. Studio draws with DirectX 12 only: wgpu would otherwise also
+/// load the Vulkan and OpenGL drivers to compare them, and some of those crash the whole process
+/// (Intel's igvk64.dll 31.0.101.2115 does). `software` draws with WARP, the DirectX 12 software
+/// renderer built into Windows 10 and 11, for PCs without a usable graphics card or driver.
+/// WGPU_BACKEND still overrides the choice.
 fn native_options(software: bool) -> eframe::NativeOptions {
+    use eframe::egui_wgpu::{wgpu, WgpuSetup, WgpuSetupCreateNew};
     // Opens maximised (not full screen, so the title bar and taskbar stay usable).
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1320.0, 820.0]).with_min_inner_size([900.0, 500.0]).with_maximized(true);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {
         viewport = viewport.with_icon(icon);
     }
     let mut options = eframe::NativeOptions { viewport, ..Default::default() };
+    let mut setup = WgpuSetupCreateNew::without_display_handle();
+    setup.instance_descriptor.backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::DX12);
     if software {
-        use eframe::egui_wgpu::{wgpu, WgpuSetup, WgpuSetupCreateNew};
-        let mut setup = WgpuSetupCreateNew::without_display_handle();
-        setup.instance_descriptor.backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::DX12);
         setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters: &[wgpu::Adapter], _surface: Option<&wgpu::Surface<'_>>| {
             adapters
                 .iter()
@@ -86,13 +89,15 @@ fn native_options(software: bool) -> eframe::NativeOptions {
                 .cloned()
                 .ok_or_else(|| "Windows' software renderer (WARP) was not found".to_string())
         }));
-        options.wgpu_options.wgpu_setup = WgpuSetup::CreateNew(setup);
     }
+    options.wgpu_options.wgpu_setup = WgpuSetup::CreateNew(setup);
     options
 }
 
 fn make_app(path: Option<PathBuf>) -> eframe::AppCreator<'static> {
     Box::new(move |cc| {
+        // The renderer is ready: this start did not die in the graphics driver.
+        startup::clear_starting();
         let prefs = look::UiPrefs::load();
         let _ = i18n::set_language(&prefs.language);
         look::apply_fonts(&cc.egui_ctx, &prefs);
@@ -103,9 +108,53 @@ fn make_app(path: Option<PathBuf>) -> eframe::AppCreator<'static> {
 
 /// Studio has no console, so problems at start-up would otherwise close it without a word.
 mod startup {
+    fn data_file(name: &str) -> Option<std::path::PathBuf> {
+        std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("AutoFlowMate").join(name))
+    }
+
     /// The log of start-up problems and crashes: %APPDATA%\AutoFlowMate\studio-error.log.
     fn log_path() -> Option<std::path::PathBuf> {
-        std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("AutoFlowMate").join("studio-error.log"))
+        data_file("studio-error.log")
+    }
+
+    /// Exists from just before the renderer starts until it is ready. Left behind, it means the
+    /// last start died inside a graphics driver, which no error handling can catch.
+    const STARTING: &str = "studio-starting";
+    /// While this file exists, Studio uses the software renderer. Delete it to try the graphics card again.
+    const SOFTWARE: &str = "studio-software-renderer";
+
+    pub fn mark_starting() {
+        if let Some(p) = data_file(STARTING) {
+            let _ = p.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(p, "");
+        }
+    }
+
+    pub fn clear_starting() {
+        if let Some(p) = data_file(STARTING) {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// Whether to start with the software renderer: AUTOFLOW_STUDIO_RENDERER=software, an earlier
+    /// switch, or a last start that died in the graphics driver (which makes the switch).
+    pub fn software_first() -> bool {
+        if std::env::var("AUTOFLOW_STUDIO_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("software")) {
+            return true;
+        }
+        let (Some(starting), Some(software)) = (data_file(STARTING), data_file(SOFTWARE)) else { return false };
+        if software.exists() {
+            return true;
+        }
+        if starting.exists() {
+            let _ = std::fs::write(&software, "Studio uses Windows' software renderer while this file exists. Delete it to try the graphics card again.\n");
+            log(&format!(
+                "The last start of Studio ended inside the graphics driver. Studio now uses Windows' software renderer.\nTo try the graphics card again (for example after updating its driver), delete {}",
+                software.display()
+            ));
+            return true;
+        }
+        false
     }
 
     fn log(text: &str) -> Option<std::path::PathBuf> {
