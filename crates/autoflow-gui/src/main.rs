@@ -51,23 +51,102 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     let path = args.get(1).map(PathBuf::from);
+    startup::install_panic_report();
+    // AUTOFLOW_STUDIO_RENDERER=software starts straight with Windows' software renderer.
+    let software_first = std::env::var("AUTOFLOW_STUDIO_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("software"));
+    let attempts: &[bool] = if software_first { &[true] } else { &[false, true] };
+    let mut errors = vec![];
+    for &software in attempts {
+        match eframe::run_native("AutoFlowMate Studio", native_options(software), make_app(path.clone())) {
+            Ok(()) => return Ok(()),
+            Err(e) => errors.push(format!("{}: {e}", if software { "Software renderer" } else { "Graphics card" })),
+        }
+    }
+    startup::report(&format!("AutoFlowMate Studio could not open its window.\n\n{}", errors.join("\n\n")));
+    Ok(())
+}
+
+/// Window and renderer settings. `software` draws with WARP, the DirectX 12 software renderer
+/// built into Windows 10 and 11, for PCs without a usable graphics card or driver.
+fn native_options(software: bool) -> eframe::NativeOptions {
     // Opens maximised (not full screen, so the title bar and taskbar stay usable).
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1320.0, 820.0]).with_min_inner_size([900.0, 500.0]).with_maximized(true);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON_PNG) {
         viewport = viewport.with_icon(icon);
     }
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native(
-        "AutoFlowMate Studio",
-        options,
-        Box::new(move |cc| {
-            let prefs = look::UiPrefs::load();
-            let _ = i18n::set_language(&prefs.language);
-            look::apply_fonts(&cc.egui_ctx, &prefs);
-            look::apply_style(&cc.egui_ctx, &prefs);
-            Ok(Box::new(Studio::new(path)))
-        }),
-    )
+    let mut options = eframe::NativeOptions { viewport, ..Default::default() };
+    if software {
+        use eframe::egui_wgpu::{wgpu, WgpuSetup, WgpuSetupCreateNew};
+        let mut setup = WgpuSetupCreateNew::without_display_handle();
+        setup.instance_descriptor.backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::DX12);
+        setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters: &[wgpu::Adapter], _surface: Option<&wgpu::Surface<'_>>| {
+            adapters
+                .iter()
+                .find(|a| a.get_info().device_type == wgpu::DeviceType::Cpu)
+                .cloned()
+                .ok_or_else(|| "Windows' software renderer (WARP) was not found".to_string())
+        }));
+        options.wgpu_options.wgpu_setup = WgpuSetup::CreateNew(setup);
+    }
+    options
+}
+
+fn make_app(path: Option<PathBuf>) -> eframe::AppCreator<'static> {
+    Box::new(move |cc| {
+        let prefs = look::UiPrefs::load();
+        let _ = i18n::set_language(&prefs.language);
+        look::apply_fonts(&cc.egui_ctx, &prefs);
+        look::apply_style(&cc.egui_ctx, &prefs);
+        Ok(Box::new(Studio::new(path)))
+    })
+}
+
+/// Studio has no console, so problems at start-up would otherwise close it without a word.
+mod startup {
+    /// The log of start-up problems and crashes: %APPDATA%\AutoFlowMate\studio-error.log.
+    fn log_path() -> Option<std::path::PathBuf> {
+        std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join("AutoFlowMate").join("studio-error.log"))
+    }
+
+    fn log(text: &str) -> Option<std::path::PathBuf> {
+        use std::io::Write;
+        let p = log_path()?;
+        std::fs::create_dir_all(p.parent()?).ok()?;
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p).ok()?;
+        writeln!(f, "{}  AutoFlowMate Studio {}\n{text}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), env!("CARGO_PKG_VERSION")).ok()?;
+        Some(p)
+    }
+
+    /// Writes the problem to the log and shows it in a message box.
+    pub fn report(text: &str) {
+        eprintln!("{text}");
+        let mut msg = text.to_string();
+        if let Some(p) = log(text) {
+            msg.push_str(&format!("\n\nThis was also saved to {}", p.display()));
+        }
+        let _ = autoflow_core::dialogs::message_box(
+            "AutoFlowMate Studio",
+            &msg,
+            autoflow_core::actions::DialogButtons::Ok,
+            autoflow_core::actions::DialogIcon::Error,
+        );
+    }
+
+    /// A crash in the main thread ends Studio: say so instead of vanishing. Crashes in
+    /// background threads are only logged, because Studio keeps running.
+    pub fn install_panic_report() {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let main = std::thread::current().name() == Some("main");
+            let text = format!("AutoFlowMate Studio stopped because of an internal error:\n\n{info}");
+            if main {
+                report(&text);
+            } else {
+                log(&text);
+            }
+            default(info);
+        }));
+    }
 }
 
 enum LogKind {

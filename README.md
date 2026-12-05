@@ -206,7 +206,13 @@ AutoFlowMate.
 4. Make your own: **File > New**, drag in actions, save, run. Or press **⏺ Record**.
 
 Needs Windows 10 or 11. A few actions need the program they automate (Excel, Outlook, Edge or
-Chrome, TallyPrime).
+Chrome, TallyPrime). No graphics card is needed: on PCs and virtual machines without a usable one,
+Studio draws with Windows' built-in software renderer.
+
+If Studio doesn't open, it shows the reason in a message box and saves it to
+`%APPDATA%\AutoFlowMate\studio-error.log`. If the graphics driver is faulty, you can make Studio use
+the software renderer from the start by setting the environment variable
+`AUTOFLOW_STUDIO_RENDERER=software`.
 
 The [full guide](docs/GUIDE.md) explains every feature in detail, and the
 [action reference](skills/autoflowmate/references/actions.md) lists every action and its fields.
