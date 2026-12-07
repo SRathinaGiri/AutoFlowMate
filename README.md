@@ -165,7 +165,14 @@ another is just one text file, and corrections from native speakers are welcome.
 
 ### 🤝 Works with AI assistants
 Flows are simple text files (JSON), so an AI assistant such as Claude can write and fix them for
-you. A ready-made skill teaches it how.
+you. A ready-made skill teaches it how. In Claude Code, add it with:
+
+```
+/plugin marketplace add SRathinaGiri/AutoFlowMate
+/plugin install autoflowmate@autoflowmate
+```
+
+Other assistants are covered under [AI agent skill](#for-developers).
 
 ## Examples to start from
 
