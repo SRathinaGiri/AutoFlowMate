@@ -20,6 +20,14 @@ Test-Same 'gemini-extension.json' (Get-Content gemini-extension.json -Raw | Conv
 Test-Same 'Claude plugin.json' (Get-Content skills/autoflowmate/.claude-plugin/plugin.json -Raw | ConvertFrom-Json).version
 Test-Same 'Antigravity plugin.json' (Get-Content .antigravity-plugin/plugin.json -Raw | ConvertFrom-Json).version
 
+# Agent Skills limit: claude.ai refuses to upload a skill whose description is longer than 1024 characters.
+$skill = Get-Content skills/autoflowmate/SKILL.md -Raw -Encoding UTF8
+if ($skill -match '(?m)^description:\s*"(.*)"\s*$') {
+    $n = $Matches[1].Length
+    if ($n -le 1024) { Write-Host "  ok   SKILL.md description $n characters" }
+    else { Write-Host "  BAD  SKILL.md description $n characters (limit 1024)" -ForegroundColor Red; $bad.Add('skill description') }
+} else { Write-Host "  BAD  SKILL.md has no one-line quoted description" -ForegroundColor Red; $bad.Add('skill description') }
+
 $cli = 'target/release/autoflow.exe'
 if (Test-Path $cli) {
     $out = & $cli --version
