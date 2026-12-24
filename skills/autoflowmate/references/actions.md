@@ -781,6 +781,55 @@ Call a web API or download a file (GET/POST/...).
 {"action":"http_request","method":"GET","url":"","headers":{},"body":"","bearer_secret":"","save_to":"","fail_on_error_status":true,"parse_json":true,"timeout_ms":60000,"output_var":"response","status_var":""}
 ```
 
+### `http_session_get`
+
+Open a page or download a file without a browser, keeping cookies (stays logged in).
+
+| field | default | description |
+|---|---|---|
+| `session` | `"default"` | Name of the session. Steps with the same name share cookies and the last page, like a browser tab; it ends with the flow. |
+| `url` | `""` | Address (interpolated); after the first page it may be relative, e.g. Report.aspx. |
+| `headers` | `{}` | Extra request headers, e.g. {"Accept-Language": "en-IN"} (values are interpolated). |
+| `expect_text` | `""` | Fail the step when the page doesn't contain this text, e.g. "Logout" to be sure the login still holds (ignores case, optional). |
+| `save_to` | `""` | Save the answer to this file (for downloads); output_var then receives the path. Fails when a web page comes instead of a file. |
+| `fail_on_error_status` | `true` | Fail the step when the server answers with an error status (400 and above). |
+| `timeout_ms` | `60000` | How long to wait for the answer, redirects included, in ms. |
+| `output_var` | `"page"` | Variable receiving the page's HTML (or the path of the saved file). |
+| `form_var` | `""` | Variable receiving a form of the page (optional): ${form.fields} has the current values, ${form.options.ID} the choices of a dropdown as {value, text}. |
+| `form` | `""` | Which form goes to form_var: its id, name or number. Empty = the first. |
+| `status_var` | `""` | Variable receiving the HTTP status code (optional). |
+| `url_var` | `""` | Variable receiving the final address after redirects (optional). |
+
+```json
+{"action":"http_session_get","session":"default","url":"","headers":{},"expect_text":"","save_to":"","fail_on_error_status":true,"timeout_ms":60000,"output_var":"page","form_var":"","form":"","status_var":"","url_var":""}
+```
+
+### `http_session_submit`
+
+Fill in and submit a web form without a browser, e.g. a login (hidden fields are sent along).
+
+| field | default | description |
+|---|---|---|
+| `session` | `"default"` | Name of the session; open the page with the form first with http_session_get. |
+| `form` | `""` | Which form: its id, name or number (1 = first). Empty = the first form with one of the fields below. |
+| `fields` | `{}` | Values by field name or id, e.g. {"txt_username": "${user}"}. Dropdowns take the value or the visible text, checkboxes true/false. Fields not listed keep the page's values. |
+| `password_field` | `""` | Name or id of the password box (optional). |
+| `password_secret` | `""` | Name of the password stored with `autoflow secret set NAME`. It is only sent over https, to the site the page came from. |
+| `button` | `""` | Name or id of the button to press. Empty = the form's only submit button. |
+| `headers` | `{}` | Extra request headers (values are interpolated). |
+| `expect_text` | `""` | Fail the step when the answer doesn't contain this text, e.g. "Logout" to be sure the login worked (ignores case, optional). |
+| `save_to` | `""` | Save the answer to this file (for Export / Download buttons); output_var then receives the path. Fails when a web page comes instead of a file. |
+| `fail_on_error_status` | `true` | Fail the step when the server answers with an error status (400 and above). |
+| `timeout_ms` | `60000` | How long to wait for the answer, redirects included, in ms. |
+| `output_var` | `"page"` | Variable receiving the new page's HTML (or the path of the saved file). |
+| `form_var` | `""` | Variable receiving the first form of the new page (optional), as in http_session_get. |
+| `status_var` | `""` | Variable receiving the HTTP status code (optional). |
+| `url_var` | `""` | Variable receiving the final address after redirects (optional). |
+
+```json
+{"action":"http_session_submit","session":"default","form":"","fields":{},"password_field":"","password_secret":"","button":"","headers":{},"expect_text":"","save_to":"","fail_on_error_status":true,"timeout_ms":60000,"output_var":"page","form_var":"","status_var":"","url_var":""}
+```
+
 ## AI
 
 ### `ai_prompt`

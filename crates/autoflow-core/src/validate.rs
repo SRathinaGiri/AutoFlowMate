@@ -668,6 +668,28 @@ fn check_action(a: &Action, loc: &str, loop_depth: usize, issues: &mut Vec<Issue
                 }
             }
         }
+        Action::HttpSessionGet(x) => {
+            need(issues, "session", &x.session);
+            need(issues, "url", &x.url);
+            if !x.save_to.trim().is_empty() && !x.expect_text.trim().is_empty() {
+                issues.push(warn(loc, "http_session_get: expect_text is not checked when the answer is saved with save_to".into()));
+            }
+        }
+        Action::HttpSessionSubmit(x) => {
+            need(issues, "session", &x.session);
+            if !x.save_to.trim().is_empty() && !x.expect_text.trim().is_empty() {
+                issues.push(warn(loc, "http_session_submit: expect_text is not checked when the answer is saved with save_to".into()));
+            }
+            if x.password_field.trim().is_empty() != x.password_secret.trim().is_empty() {
+                issues.push(err(loc, "http_session_submit: password_field and password_secret go together".into()));
+            }
+            for (k, v) in &x.fields {
+                let l = k.to_ascii_lowercase();
+                if (l.contains("password") || l.contains("passwd") || l.contains("pwd")) && v.as_str().is_some_and(|s| !s.is_empty() && !s.contains("${")) {
+                    issues.push(warn(loc, format!("http_session_submit: `{k}` puts a password in the flow; use password_field and password_secret instead")));
+                }
+            }
+        }
         Action::AiPrompt(x) => {
             need(issues, "prompt", &x.prompt);
             need(issues, "output_var", &x.output_var);

@@ -42,3 +42,35 @@ sent as JSON), `bearer_secret` (token from Credential Manager → `Authorization
 `save_to` (download a file), `output_var` (JSON responses become objects: `${response.items.0.name}`),
 `status_var`, `fail_on_error_status` (default true), `timeout_ms`. In a dry run only GET/HEAD
 requests that don't save a file are made.
+
+## Web sites with a login, no browser (http_session_*)
+
+Faster than `browser_*` and nothing appears on screen, but **no JavaScript runs**. It fits plain
+server pages (ASP.NET, PHP). Use `browser_*` for CAPTCHAs, pages built by scripts, and logins that
+encrypt the password in the page. `http_request` is separate: it keeps no cookies.
+
+```json
+{ "id": "open",   "action": "http_session_get", "session": "portal", "url": "https://portal.example.com/login.aspx" },
+{ "id": "login",  "action": "http_session_submit", "session": "portal", "fields": { "txt_username": "${user}" },
+  "password_field": "txt_password", "password_secret": "myportal", "button": "log_btn", "expect_text": "Logout" },
+{ "id": "report", "action": "http_session_get", "session": "portal", "url": "Report.aspx", "form_var": "form" },
+{ "id": "export", "action": "http_session_submit", "session": "portal", "fields": { "ddlBatch": "Batch 7" },
+  "button": "btnExport", "save_to": "report.xls" }
+```
+
+- Steps with the same `session` share cookies and the current page (sub-flows too) until the flow
+  ends. `http_session_submit` uses the form on the session's last page, so open that page first.
+  A saved file does not replace the current page.
+- `fields`: by `name` or `id`. Dropdowns take the value or the visible text, checkboxes true/false,
+  `null` leaves a field out. Hidden and unlisted fields keep the page's values: never copy
+  `__VIEWSTATE` into the flow.
+- A dropdown that reloads the page (ASP.NET `__doPostBack`) needs its own submit with
+  `"__EVENTTARGET": "<the dropdown's name>"` in `fields`, before the next step.
+- `form_var` gives `${form.options.ddlBatch}`, a list of `{value, text}`, for example to pick the
+  newest batch.
+- Password: never in `fields`. The user stores it with `autoflow secret set NAME`; it is only sent
+  over https, to the site the page came from.
+- Always set `expect_text` on the login (text only shown when logged in): many sites answer a wrong
+  password with status 200.
+- `save_to` fails when a web page comes in place of the file. File uploads are not supported.
+- A dry run sends nothing and leaves the variables empty.

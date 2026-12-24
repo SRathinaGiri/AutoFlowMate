@@ -76,7 +76,7 @@ ignored at run time, so treat an "unknown field" warning as an error and fix it 
    - changes a mailbox (`read_email` / `outlook_read` with `mark_read` or `move_to`);
    - sends e-mail (`send_email`, `outlook_send` with `send_now`);
    - submits forms or posts data to websites and APIs (`browser_click` on a submit, `http_request`
-     other than GET);
+     other than GET, `http_session_submit`);
    - sends the user's data to a cloud AI provider (`ai_prompt` with openai / gemini / anthropic);
    - kills programs (`kill_program`);
    - redacts or pseudonymises data (`redact_files`, `pseudonymize`, `depseudonymize`): say what
@@ -204,7 +204,7 @@ The details for each area are in `references/`. Read the matching file before wr
 |---|---|
 | The user gives numbered keystrokes / waits for a desktop app (Tally…) | [references/keystroke-recipe.md](references/keystroke-recipe.md) |
 | Excel / CSV / PDF in, CSV / Excel out, `list_append`, text, dates, `calculate` | [references/data.md](references/data.md) |
-| `ai_prompt` (classify, summarise, extract), `http_request` | [references/ai-and-apis.md](references/ai-and-apis.md) |
+| `ai_prompt` (classify, summarise, extract), `http_request`, sites with a login without a browser (`http_session_*`) | [references/ai-and-apis.md](references/ai-and-apis.md) |
 | Sending or reading e-mail, attachments | [references/email.md](references/email.md) |
 | SQLite / ODBC (SQL Server, Access, Excel, Tally) | [references/databases.md](references/databases.md) |
 | Tables in PDFs, Word read / templates / reports, zip | [references/documents.md](references/documents.md) |

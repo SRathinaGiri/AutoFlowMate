@@ -1056,6 +1056,34 @@
           ]
         },
         {
+          "description": "Open a page or download a file without a browser, keeping cookies (stays logged in).",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "http_session_get"
+            }
+          },
+          "$ref": "#/$defs/HttpSessionGet",
+          "required": [
+            "action"
+          ]
+        },
+        {
+          "description": "Fill in and submit a web form without a browser, e.g. a login (hidden fields are sent along).",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "http_session_submit"
+            }
+          },
+          "$ref": "#/$defs/HttpSessionSubmit",
+          "required": [
+            "action"
+          ]
+        },
+        {
           "description": "Ask a local (LM Studio, Ollama) or cloud (OpenAI, Gemini, Claude) AI model; optionally force one of given labels.",
           "type": "object",
           "properties": {
@@ -3495,6 +3523,160 @@
         },
         "status_var": {
           "description": "Variable receiving the HTTP status code (optional).",
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "HttpSessionGet": {
+      "description": "Open a page or download a file in a web session that keeps the login.",
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "Name of the session. Steps with the same name share cookies and the last page, like a browser tab; it ends with the flow.",
+          "type": "string",
+          "default": "default"
+        },
+        "url": {
+          "description": "Address (interpolated); after the first page it may be relative, e.g. Report.aspx.",
+          "type": "string",
+          "default": ""
+        },
+        "headers": {
+          "description": "Extra request headers, e.g. {\"Accept-Language\": \"en-IN\"} (values are interpolated).",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
+        "expect_text": {
+          "description": "Fail the step when the page doesn't contain this text, e.g. \"Logout\" to be sure the login still holds (ignores case, optional).",
+          "type": "string",
+          "default": ""
+        },
+        "save_to": {
+          "description": "Save the answer to this file (for downloads); output_var then receives the path. Fails when a web page comes instead of a file.",
+          "type": "string",
+          "default": ""
+        },
+        "fail_on_error_status": {
+          "description": "Fail the step when the server answers with an error status (400 and above).",
+          "type": "boolean",
+          "default": true
+        },
+        "timeout_ms": {
+          "description": "How long to wait for the answer, redirects included, in ms.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 60000
+        },
+        "output_var": {
+          "description": "Variable receiving the page's HTML (or the path of the saved file).",
+          "type": "string",
+          "default": "page"
+        },
+        "form_var": {
+          "description": "Variable receiving a form of the page (optional): ${form.fields} has the current values, ${form.options.ID} the choices of a dropdown as {value, text}.",
+          "type": "string",
+          "default": ""
+        },
+        "form": {
+          "description": "Which form goes to form_var: its id, name or number. Empty = the first.",
+          "type": "string",
+          "default": ""
+        },
+        "status_var": {
+          "description": "Variable receiving the HTTP status code (optional).",
+          "type": "string",
+          "default": ""
+        },
+        "url_var": {
+          "description": "Variable receiving the final address after redirects (optional).",
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "HttpSessionSubmit": {
+      "description": "Fill in and submit a form of the session's last page, e.g. to log in. Hidden fields are sent along.",
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "Name of the session; open the page with the form first with http_session_get.",
+          "type": "string",
+          "default": "default"
+        },
+        "form": {
+          "description": "Which form: its id, name or number (1 = first). Empty = the first form with one of the fields below.",
+          "type": "string",
+          "default": ""
+        },
+        "fields": {
+          "description": "Values by field name or id, e.g. {\"txt_username\": \"${user}\"}. Dropdowns take the value or the visible text, checkboxes true/false. Fields not listed keep the page's values.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
+        "password_field": {
+          "description": "Name or id of the password box (optional).",
+          "type": "string",
+          "default": ""
+        },
+        "password_secret": {
+          "description": "Name of the password stored with `autoflow secret set NAME`. It is only sent over https, to the site the page came from.",
+          "type": "string",
+          "default": ""
+        },
+        "button": {
+          "description": "Name or id of the button to press. Empty = the form's only submit button.",
+          "type": "string",
+          "default": ""
+        },
+        "headers": {
+          "description": "Extra request headers (values are interpolated).",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
+        "expect_text": {
+          "description": "Fail the step when the answer doesn't contain this text, e.g. \"Logout\" to be sure the login worked (ignores case, optional).",
+          "type": "string",
+          "default": ""
+        },
+        "save_to": {
+          "description": "Save the answer to this file (for Export / Download buttons); output_var then receives the path. Fails when a web page comes instead of a file.",
+          "type": "string",
+          "default": ""
+        },
+        "fail_on_error_status": {
+          "description": "Fail the step when the server answers with an error status (400 and above).",
+          "type": "boolean",
+          "default": true
+        },
+        "timeout_ms": {
+          "description": "How long to wait for the answer, redirects included, in ms.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 60000
+        },
+        "output_var": {
+          "description": "Variable receiving the new page's HTML (or the path of the saved file).",
+          "type": "string",
+          "default": "page"
+        },
+        "form_var": {
+          "description": "Variable receiving the first form of the new page (optional), as in http_session_get.",
+          "type": "string",
+          "default": ""
+        },
+        "status_var": {
+          "description": "Variable receiving the HTTP status code (optional).",
+          "type": "string",
+          "default": ""
+        },
+        "url_var": {
+          "description": "Variable receiving the final address after redirects (optional).",
           "type": "string",
           "default": ""
         }

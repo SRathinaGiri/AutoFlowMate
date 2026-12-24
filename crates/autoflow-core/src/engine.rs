@@ -180,6 +180,7 @@ pub fn run_flow(flow: &Flow, overrides: Map<String, Value>, opts: &RunOptions, s
         uia: None,
         web: None,
         dbs: Default::default(),
+        http_sessions: Default::default(),
         secret_vars: Default::default(),
         depth: 0,
     };
@@ -367,12 +368,27 @@ struct Context<'a> {
     web: Option<crate::web::WebSession>,
     /// Open database connections, by connection string (reused across steps).
     dbs: std::collections::HashMap<String, crate::db::Conn>,
+    /// Web sessions of http_session_* steps, by name.
+    http_sessions: std::collections::HashMap<String, crate::http_session::Session>,
     /// Variables holding typed passwords (masked when the debugger shows values).
     secret_vars: std::collections::HashSet<String>,
     depth: usize,
 }
 
 const MAX_SUBFLOW_DEPTH: usize = 16;
+
+/// The fields that http_session_get and http_session_submit share.
+struct SessionOutput<'s> {
+    what: &'static str,
+    save_to: &'s str,
+    expect_text: &'s str,
+    fail_on_error_status: bool,
+    form: &'s str,
+    output_var: &'s str,
+    form_var: &'s str,
+    status_var: &'s str,
+    url_var: &'s str,
+}
 
 impl<'a> Context<'a> {
     fn log(&mut self, level: LogLevel, message: impl Into<String>) {
@@ -1259,6 +1275,8 @@ impl<'a> Context<'a> {
 
             // ---------------- internet
             Action::HttpRequest(a) => self.http_request(a)?,
+            Action::HttpSessionGet(a) => self.http_session_get(a)?,
+            Action::HttpSessionSubmit(a) => self.http_session_submit(a)?,
 
             // ---------------- AI
             Action::AiPrompt(a) => self.ai_prompt(a)?,
@@ -2108,6 +2126,119 @@ impl<'a> Context<'a> {
         self.set_var(&a.output_var, value)
     }
 
+    fn session_headers(&self, headers: &Map<String, Value>) -> Result<Vec<(String, String)>> {
+        headers.iter().map(|(k, v)| Ok((k.clone(), crate::vars::to_text(&self.vars.resolve_value(v)?)))).collect()
+    }
+
+    fn http_session_get(&mut self, a: &HttpSessionGet) -> Result<()> {
+        let (name, url) = (self.text(&a.session)?, self.text(&a.url)?);
+        if url.trim().is_empty() {
+            bail!("http_session_get needs a url");
+        }
+        let headers = self.session_headers(&a.headers)?;
+        let out = SessionOutput {
+            what: "http_session_get",
+            save_to: &a.save_to,
+            expect_text: &a.expect_text,
+            fail_on_error_status: a.fail_on_error_status,
+            form: &a.form,
+            output_var: &a.output_var,
+            form_var: &a.form_var,
+            status_var: &a.status_var,
+            url_var: &a.url_var,
+        };
+        // Skipped too in a dry run: without the login before it, the page would be another one.
+        if self.dry(format!("open {url} in web session {name}")) {
+            return self.session_dry_output(&out);
+        }
+        let timeout = Duration::from_millis(a.timeout_ms.max(1_000));
+        let page = self.http_sessions.entry(name.trim().to_string()).or_default().get(&url, headers, timeout)?;
+        self.session_answer(&name, page, &out)
+    }
+
+    fn http_session_submit(&mut self, a: &HttpSessionSubmit) -> Result<()> {
+        let name = self.text(&a.session)?;
+        let (form, button, password_field) = (self.text(&a.form)?, self.text(&a.button)?, self.text(&a.password_field)?);
+        let mut fields = vec![];
+        for (k, v) in &a.fields {
+            fields.push((k.clone(), self.vars.resolve_value(v)?));
+        }
+        let headers = self.session_headers(&a.headers)?;
+        let out = SessionOutput {
+            what: "http_session_submit",
+            save_to: &a.save_to,
+            expect_text: &a.expect_text,
+            fail_on_error_status: a.fail_on_error_status,
+            form: "",
+            output_var: &a.output_var,
+            form_var: &a.form_var,
+            status_var: &a.status_var,
+            url_var: &a.url_var,
+        };
+        if self.dry(format!("submit a form with {} field(s) in web session {name}", fields.len())) {
+            return self.session_dry_output(&out);
+        }
+        let secret = self.text(&a.password_secret)?;
+        if secret.trim().is_empty() != password_field.trim().is_empty() {
+            bail!("http_session_submit: password_field and password_secret go together");
+        }
+        let password = if secret.trim().is_empty() { None } else { Some(crate::mail::secrets::get(&secret)?) };
+        let fill = crate::http_session::Fill { fields: &fields, password: password.as_deref().map(|p| (password_field.trim(), p)), button: button.trim() };
+        let timeout = Duration::from_millis(a.timeout_ms.max(1_000));
+        let (page, notes) = self.http_sessions.entry(name.trim().to_string()).or_default().submit(&form, &fill, headers, timeout)?;
+        for n in notes {
+            self.log(LogLevel::Warn, n);
+        }
+        self.session_answer(&name, page, &out)
+    }
+
+    /// Later steps find their variables in a dry run too.
+    fn session_dry_output(&mut self, o: &SessionOutput) -> Result<()> {
+        self.set_var(o.output_var, json!(""))?;
+        self.set_var(o.form_var, json!({"fields": {}, "options": {}}))
+    }
+
+    /// Checks the answer, stores it and makes it the session's current page.
+    fn session_answer(&mut self, name: &str, page: crate::http_session::Page, o: &SessionOutput) -> Result<()> {
+        let shown = crate::http_session::shown(&page.url);
+        self.set_var(o.status_var, json!(page.status))?;
+        self.set_var(o.url_var, json!(page.url.as_str()))?;
+        self.log(LogLevel::Info, format!("{shown} -> {} ({} bytes)", page.status, page.body.len()));
+        let saving = !o.save_to.trim().is_empty();
+        if !saving {
+            if let Some(s) = self.http_sessions.get_mut(name.trim()) {
+                s.remember(&page);
+            }
+        }
+        if page.status >= 400 && o.fail_on_error_status {
+            bail!("{} failed: {shown} answered with HTTP {}", o.what, page.status);
+        }
+        let expect = self.text(o.expect_text)?;
+        if saving {
+            let p = self.path(o.save_to)?;
+            let wants_html = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
+            if page.is_html() && !wants_html {
+                bail!("{shown} sent a web page, not a file, so nothing was saved (often: no data, or the login has expired)");
+            }
+            if let Some(dir) = p.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&p, &page.body).with_context(|| format!("write {}", p.display()))?;
+            return self.set_var(o.output_var, json!(p.display().to_string()));
+        }
+        let html = page.text();
+        if !expect.trim().is_empty() && !html.to_lowercase().contains(&expect.trim().to_lowercase()) {
+            bail!("{}: the page {shown} doesn't contain \"{}\" (if this was a login, it may have failed)", o.what, expect.trim());
+        }
+        if !o.form_var.trim().is_empty() {
+            let (forms, _) = crate::http_session::parse_forms(&html);
+            let wanted = self.text(o.form)?;
+            let form = crate::http_session::pick_form(&forms, &wanted, &Default::default())?.describe();
+            self.set_var(o.form_var, form)?;
+        }
+        self.set_var(o.output_var, json!(html))
+    }
+
     fn ai_prompt(&mut self, a: &AiPrompt) -> Result<()> {
         let provider_name = self.text(&a.provider)?;
         let preset = crate::ai::resolve(&provider_name)?;
@@ -2358,6 +2489,7 @@ impl<'a> Context<'a> {
                 uia: self.uia.take(),
                 web: self.web.take(),
                 dbs: std::mem::take(&mut self.dbs),
+                http_sessions: std::mem::take(&mut self.http_sessions),
                 secret_vars: self.secret_vars.clone(),
                 depth: self.depth + 1,
             };
@@ -2370,6 +2502,7 @@ impl<'a> Context<'a> {
             {
                 self.web = child.web.take();
                 self.dbs = std::mem::take(&mut child.dbs);
+                self.http_sessions = std::mem::take(&mut child.http_sessions);
             }
             (ctl, child.vars.map, child.secret_vars)
         };

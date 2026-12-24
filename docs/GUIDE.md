@@ -35,7 +35,7 @@ an **AI agent** generate them.
 | Text | text_transform, text_replace, text_extract (regular expressions), text_split, text_join |
 | Date & Math | date_calc (format, add, difference, parts), calculate (expressions with rounding) |
 | Database | db_query, db_execute (SQLite built in; SQL Server, MySQL, Access, Excel, TallyPrime and others through ODBC) |
-| Internet | http_request (REST APIs, downloads) |
+| Internet | http_request (REST APIs, downloads), http_session_get, http_session_submit (web sites with a login, without a browser) |
 | AI | ai_prompt (LM Studio, Ollama, OpenAI, Gemini, Claude; force one of given labels, or JSON) |
 | Program | run_program (with output capture/timeout), kill_program, open (file/folder/URL) |
 | Window | window_activate, window_wait, window_wait_close, window_close, window_set_state, window_exists |
@@ -286,6 +286,29 @@ a CSV and an Excel file:
 With a local model the comments never leave your PC; cloud providers receive the text you send.
 `http_request` calls any other web API (JSON in and out, bearer tokens from Credential Manager,
 file downloads).
+
+## Web sites with a login, without a browser
+
+`http_session_get` opens a page and `http_session_submit` fills in and sends its form. Steps with
+the same `session` name share the cookies, so the login holds until the flow ends. `http_request`
+does not use these cookies.
+
+```json
+{ "id": "open",   "action": "http_session_get", "session": "portal", "url": "https://portal.example.com/login.aspx" },
+{ "id": "login",  "action": "http_session_submit", "session": "portal", "fields": { "txt_username": "${user}" },
+  "password_field": "txt_password", "password_secret": "myportal", "button": "log_btn", "expect_text": "Logout" },
+{ "id": "report", "action": "http_session_get", "session": "portal", "url": "Report.aspx" },
+{ "id": "export", "action": "http_session_submit", "session": "portal", "fields": { "ddlBatch": "Batch 7" },
+  "button": "btnExport", "save_to": "report.xls" }
+```
+
+- Name fields and buttons by their `name` or `id` (press F12 in the browser). Hidden fields, such as
+  ASP.NET's `__VIEWSTATE`, are sent along without listing them.
+- The password comes from Credential Manager. It is only sent over https, to the site the page came from.
+- With `expect_text`, a wrong password stops the flow there. With `save_to`, a web page that comes in
+  place of the file (no data, login expired) is not saved.
+- No JavaScript runs. If a site builds or encrypts its login with scripts, or shows a CAPTCHA, use
+  the `browser_*` actions.
 
 ## Databases
 

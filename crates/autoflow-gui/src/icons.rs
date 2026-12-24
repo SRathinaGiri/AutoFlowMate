@@ -58,6 +58,8 @@ pub fn action_icon(name: &str) -> &'static str {
         "db_execute" => "🛢",
         // Internet / AI
         "http_request" => "📡",
+        "http_session_get" => "🍪",
+        "http_session_submit" => "🔐",
         "ai_prompt" => "🤖",
         // Program
         "run_program" => "🚀",

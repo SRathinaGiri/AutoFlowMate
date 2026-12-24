@@ -10,6 +10,7 @@ pub mod engine;
 pub mod failsafe;
 pub mod flow;
 pub mod http;
+pub mod http_session;
 pub mod input;
 pub mod mail;
 pub mod mailread;

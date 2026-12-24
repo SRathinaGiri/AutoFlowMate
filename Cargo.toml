@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/autoflow-core", "crates/autoflow-cli", "crates/autoflow-gui"]
 
 [workspace.package]
-version = "0.4.6"
+version = "0.5.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/SRathinaGiri/AutoFlowMate"
@@ -32,6 +32,10 @@ lettre = { version = "0.11", default-features = false, features = ["smtp-transpo
 keyring = { version = "3", features = ["windows-native"] }
 rpassword = "7"
 ureq = { version = "3", features = ["json", "charset"] }
+# http_session_* only: cookies are kept in our own jar, so http_request (ureq without cookies) is unchanged.
+cookie_store = { version = "0.22", default-features = false }
+url = "2.5"
+html5gum = "0.9"
 rust_xlsxwriter = "0.103"
 regex = "1"
 fasteval = "0.2"

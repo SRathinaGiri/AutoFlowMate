@@ -1960,6 +1960,111 @@ impl Default for HttpRequest {
     }
 }
 
+/// Open a page or download a file in a web session that keeps the login.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct HttpSessionGet {
+    /// Name of the session. Steps with the same name share cookies and the last page, like a browser tab; it ends with the flow.
+    pub session: String,
+    /// Address (interpolated); after the first page it may be relative, e.g. Report.aspx.
+    pub url: String,
+    /// Extra request headers, e.g. {"Accept-Language": "en-IN"} (values are interpolated).
+    pub headers: Map<String, Value>,
+    /// Fail the step when the page doesn't contain this text, e.g. "Logout" to be sure the login still holds (ignores case, optional).
+    pub expect_text: String,
+    /// Save the answer to this file (for downloads); output_var then receives the path. Fails when a web page comes instead of a file.
+    pub save_to: String,
+    /// Fail the step when the server answers with an error status (400 and above).
+    pub fail_on_error_status: bool,
+    /// How long to wait for the answer, redirects included, in ms.
+    pub timeout_ms: u64,
+    /// Variable receiving the page's HTML (or the path of the saved file).
+    pub output_var: String,
+    /// Variable receiving a form of the page (optional): ${form.fields} has the current values, ${form.options.ID} the choices of a dropdown as {value, text}.
+    pub form_var: String,
+    /// Which form goes to form_var: its id, name or number. Empty = the first.
+    pub form: String,
+    /// Variable receiving the HTTP status code (optional).
+    pub status_var: String,
+    /// Variable receiving the final address after redirects (optional).
+    pub url_var: String,
+}
+impl Default for HttpSessionGet {
+    fn default() -> Self {
+        Self {
+            session: "default".into(),
+            url: String::new(),
+            headers: Map::new(),
+            expect_text: String::new(),
+            save_to: String::new(),
+            fail_on_error_status: true,
+            timeout_ms: 60_000,
+            output_var: "page".into(),
+            form_var: String::new(),
+            form: String::new(),
+            status_var: String::new(),
+            url_var: String::new(),
+        }
+    }
+}
+
+/// Fill in and submit a form of the session's last page, e.g. to log in. Hidden fields are sent along.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct HttpSessionSubmit {
+    /// Name of the session; open the page with the form first with http_session_get.
+    pub session: String,
+    /// Which form: its id, name or number (1 = first). Empty = the first form with one of the fields below.
+    pub form: String,
+    /// Values by field name or id, e.g. {"txt_username": "${user}"}. Dropdowns take the value or the visible text, checkboxes true/false. Fields not listed keep the page's values.
+    pub fields: Map<String, Value>,
+    /// Name or id of the password box (optional).
+    pub password_field: String,
+    /// Name of the password stored with `autoflow secret set NAME`. It is only sent over https, to the site the page came from.
+    pub password_secret: String,
+    /// Name or id of the button to press. Empty = the form's only submit button.
+    pub button: String,
+    /// Extra request headers (values are interpolated).
+    pub headers: Map<String, Value>,
+    /// Fail the step when the answer doesn't contain this text, e.g. "Logout" to be sure the login worked (ignores case, optional).
+    pub expect_text: String,
+    /// Save the answer to this file (for Export / Download buttons); output_var then receives the path. Fails when a web page comes instead of a file.
+    pub save_to: String,
+    /// Fail the step when the server answers with an error status (400 and above).
+    pub fail_on_error_status: bool,
+    /// How long to wait for the answer, redirects included, in ms.
+    pub timeout_ms: u64,
+    /// Variable receiving the new page's HTML (or the path of the saved file).
+    pub output_var: String,
+    /// Variable receiving the first form of the new page (optional), as in http_session_get.
+    pub form_var: String,
+    /// Variable receiving the HTTP status code (optional).
+    pub status_var: String,
+    /// Variable receiving the final address after redirects (optional).
+    pub url_var: String,
+}
+impl Default for HttpSessionSubmit {
+    fn default() -> Self {
+        Self {
+            session: "default".into(),
+            form: String::new(),
+            fields: Map::new(),
+            password_field: String::new(),
+            password_secret: String::new(),
+            button: String::new(),
+            headers: Map::new(),
+            expect_text: String::new(),
+            save_to: String::new(),
+            fail_on_error_status: true,
+            timeout_ms: 60_000,
+            output_var: "page".into(),
+            form_var: String::new(),
+            status_var: String::new(),
+            url_var: String::new(),
+        }
+    }
+}
+
 // ------------------------------------------------------------------------ AI
 
 /// Send one prompt to a language model and store its reply.
@@ -2344,6 +2449,8 @@ actions! {
     "Database", "db_execute", DbExecute(DbExecute), "Run INSERT / UPDATE / DELETE / CREATE on SQLite or an ODBC database.";
 
     "Internet", "http_request", HttpRequest(HttpRequest), "Call a web API or download a file (GET/POST/...).";
+    "Internet", "http_session_get", HttpSessionGet(HttpSessionGet), "Open a page or download a file without a browser, keeping cookies (stays logged in).";
+    "Internet", "http_session_submit", HttpSessionSubmit(HttpSessionSubmit), "Fill in and submit a web form without a browser, e.g. a login (hidden fields are sent along).";
 
     "AI", "ai_prompt", AiPrompt(AiPrompt), "Ask a local (LM Studio, Ollama) or cloud (OpenAI, Gemini, Claude) AI model; optionally force one of given labels.";
 
